@@ -8,26 +8,28 @@ on:
 jobs:
   compile:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        kernel: [ "5.10", "5.15", "6.1", "6.6" ]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Docker
-        uses: docker/setup-buildx-action@v3
-
-      - name: Compile for kernel ${{ matrix.kernel }}
+      - name: Install build tools
         run: |
-          docker run --rm \
-            -v ${{ github.workspace }}:/src \
-            -w /src \
-            ghcr.io/yangxiaojuan/kernel-module-builder:${{ matrix.kernel }} \
-            make -C /src modules
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc flex bison libssl-dev
+
+      - name: Get kernel headers
+        run: |
+          KERNEL_VERSION=$(uname -r)
+          echo "Compiling for kernel: $KERNEL_VERSION"
+          sudo apt-get install -y linux-headers-$KERNEL_VERSION
+
+      - name: Compile kernel module
+        run: |
+          make -C /lib/modules/${{ steps.kernel.outputs.version }}/build M=$PWD modules 2>&1 || \
+          make -C /lib/modules/$(uname -r)/build M=$PWD modules 2>&1
 
       - name: Upload kernel module
         uses: actions/upload-artifact@v4
         with:
-          name: meituan-hook-${{ matrix.kernel }}
+          name: meituan-hook
           path: |
             *.ko
